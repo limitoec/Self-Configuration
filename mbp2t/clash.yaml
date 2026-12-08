@@ -128,7 +128,6 @@ proxies:
     # mode: default
 
   # 2. 内置 Tailscale（无需安装独立 Tailscale App，专连你的 100.x.y.z 内网设备）
-  # 控制面与 DERP 流量全部套在 DMIT-CN2 隧道内，完全不走物理网卡，零位置泄漏
   - name: "TS-Internal"
     type: tailscale
     hostname: "mbp2t-clash"
@@ -137,7 +136,10 @@ proxies:
     ephemeral: false
     accept-routes: true
     udp: true
-    dialer-proxy: "DMIT-CN2"
+    # 注意：Mihomo 内核已知 Bug (MetaCubeX/mihomo#3142)：
+    # 给 type: tailscale 配 dialer-proxy 会触发 magicsock Rebind IPv4 failed (tried [0])，
+    # 导致 TS-Internal 无法启动。待 clash.md 升级包含该修复的 Mihomo 内核后，再取消下行注释：
+    # dialer-proxy: "DMIT-CN2"
 
 # --- 策略组（所有公网组均不含 DIRECT，杜绝任何误切直连泄漏）---
 proxy-groups:

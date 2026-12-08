@@ -16,7 +16,10 @@ mbp2t/
 ### 1. IPv6 要不要开？会不会有助于 Tailscale 打洞？
 **结论：彻底关闭（且防火墙直接拦死）！**
 - **为什么必须关**：深圳宽带/手机热点和香港 5G/Wi-Fi 几乎都默认下发公网 IPv6。只要物理网卡允许 IPv6 出站，系统后台就可能绕过代理直接用你的真实 IPv6 连公网，瞬间暴露你在深圳还是香港。
-- **Tailscale 不需要物理网卡 IPv6 打洞**：`clash.yaml` 里已经把内置 `TS-Internal` 挂在了 `dialer-proxy: "DMIT-CN2"` 下面——也就是说，你的 Tailscale 流量全部装在 **DMIT CN2 IPv4 加密隧道**里走。DMIT CN2 在深圳和香港直连都极快极稳，这样既不用打洞、也不暴露本地 IPv4/IPv6。
+- **Tailscale 不需要物理网卡 IPv6**：公网流量（浏览器 / AI / 金融 / 系统）100% 走 DMIT CN2 IPv4 加密隧道；内网 `100.x.y.z` 走内置 `TS-Internal`。
+  > **已知内核限制（`MetaCubeX/mihomo#3142`）**：当前版本 Mihomo 给 `type: tailscale` 开启 `dialer-proxy` 会触发 `magicsock: Rebind IPv4 failed (tried [0])`，因此 `clash.yaml` 中已暂时注释 `dialer-proxy: "DMIT-CN2"`。
+  > - **在 `ks-on` 锁死物理网卡期间**：所有公网流量 100% 走 DMIT（零泄漏），但内置 Tailscale 需等 `clash.md` 后续内核更新修复 `#3142` 并重新开启 `dialer-proxy` 后，才能在单 IP PF 锁死下同时握手；现阶段需要连内网设备时，可先 `ks-off` 使用。
+  > - **Tailscale ACL 放行**：首次上线 `mbp2t-clash` 后，需在 Tailscale 后台把它的 IP 改成你 ACL 白名单里的 `100.88.33.23`（或把新 IP 加入 `ipset:level1`）并关闭 Key Expiry。
 
 ### 2. 如何保证 DNS 绝对不泄漏？
 做了**双层铁闸**：
