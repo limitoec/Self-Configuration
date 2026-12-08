@@ -1,16 +1,18 @@
 # =============================================================================
 # mbp2t — MacBook Pro 独享 · 深圳/香港移动零泄漏配置 (clash.md / Mihomo)
 # =============================================================================
-# 使用方式（只需改 2 处，切勿把含真实密钥的文件推送到公开仓库）：
+# 使用方式（只需改 1 处！切勿把含真实密钥的文件推送到公开仓库）：
 #   1. 复制一份本地副本：cp mbp2t/clash.yaml mbp2t/clash.local.yaml
-#   2. 把下方 YOUR_SNELL_PSK 和 tskey-auth-YOUR_KEY 替换成你的真实密钥
-#   3. 将 mbp2t/clash.local.yaml 导入 clash.md 并开启连接 + Always On
+#   2. 把下方 YOUR_SNELL_PSK 替换成你 DMIT 的真实 Snell v6 PSK
+#   3. 将 mbp2t/clash.local.yaml 导入 clash.md 并开启主开关 + Always On
 #
-# 安全设计：
-#   - 仅本机使用（allow-lan: false / 127.0.0.1），不向公共 Wi-Fi 暴露任何端口
-#   - 彻底关闭 IPv6，杜绝深圳/香港宽带与 5G 热点 IPv6 泄漏真实位置
-#   - 所有公网流量（含国内站点）、所有 DNS、所有规则集更新 100% 强制走 DMIT CN2
-#   - 内置 Tailscale (tsnet) 走 DMIT 隧道连内网，无需安装独立 Tailscale App
+# 核心原理：
+#   - clash.md 基于 Apple NetworkExtension，开启后天生运行在 3 层（IP 层 TUN / 198.18.0.1），
+#     因此界面里没有单独的“TUN 开关”，主开关连上就已经是 3 层全局接管。
+#   - 不再在内核里硬塞不稳定的内置 tsnet Tailscale（规避 Mihomo #3142），
+#     改为与官方 Tailscale Mac App 和平共存（排除 100.64.0.0/10，和你原 Surge 逻辑一致），
+#     直接沿用你现有 ACL 里的 mbp2t (100.88.33.23)，ACL 一行不用改！
+#   - 彻底关闭 IPv6，所有公网流量（含国内站点）、所有 DNS、所有规则集更新 100% 走 DMIT CN2。
 # =============================================================================
 
 # --- 基础与单机加固 ---
@@ -25,7 +27,7 @@ tcp-concurrent: true
 find-process-mode: strict
 global-client-fingerprint: chrome
 
-# 仅本机回环控制端口（不暴露给局域网）
+# 仅本机回环控制端口（不暴露给公共 Wi-Fi）
 external-controller: 127.0.0.1:9090
 secret: "CHANGE_ME_LOCAL_SECRET"
 
@@ -56,8 +58,9 @@ sniffer:
     - "+.push.apple.com"
     - "+.local"
     - "+.orb.local"
+    - "+.ts.net"
 
-# --- TUN 虚拟网卡（clash.md / Apple NetworkExtension）---
+# --- 3 层 TUN 虚拟网卡（clash.md / Apple NetworkExtension）---
 tun:
   enable: true
   stack: mixed
@@ -67,13 +70,15 @@ tun:
   dns-hijack:
     - any:53
     - tcp://any:53
-  # 仅排除本地私有网段（用于连接酒店/咖啡厅路由器网关）
-  # 注意：100.64.0.0/10 绝对不能放进这里，必须进入 TUN 交给内置 Tailscale 处理
+  # 排除本地私有网段与官方 Tailscale App 网段（100.64.0.0/10），
+  # 原理等同于你原 Surge 的 tun-excluded-routes，避免两个 3 层虚拟网卡抢路由！
   route-exclude-address:
     - 192.168.0.0/16
     - 10.0.0.0/8
     - 172.16.0.0/12
     - 169.254.0.0/16
+    - 100.64.0.0/10
+    - fd7a:115c:a1e0::/48
 
 # --- 零泄漏 DNS（100% 加密且强制经由美国 DMIT 隧道解析）---
 # 纯 IP 地址的 DoT/DoH + #Proxy-Exit：
@@ -100,6 +105,8 @@ dns:
     - "*.localhost"
     - "*.home.arpa"
     - "*.orb.local"
+    - "*.ts.net"
+    - "ts.net"
     - "captive.apple.com"
     - "+.msftconnecttest.com"
     - "+.msftncsi.com"
@@ -113,46 +120,25 @@ dns:
     - "localhost.ptlogin2.qq.com"
     - "localhost.sec.qq.com"
 
-# --- 代理节点（仅 DMIT 一台主力服务器 + 内置 Tailscale）---
+# --- 代理节点（仅 DMIT 一台主力服务器，极简稳定）---
 proxies:
-  # 1. 唯一公网主力通道：美国 DMIT CN2（Snell v6）
   - name: "DMIT-CN2"
     type: snell
     server: 154.17.24.233
     port: 5134
-    psk: "YOUR_SNELL_PSK"       # <--- 第 1 处必填：替换成你的真实 Snell PSK
+    psk: "YOUR_SNELL_PSK"       # <--- 唯一必填：替换成你的真实 Snell v6 PSK
     version: 6
     udp: true
-    # 如服务端启用了 Snell v6 userkey 或特殊模式，取消注释填写：
+    # 如服务端启用了 Snell v6 userkey 或特殊模式，按需取消注释：
     # userkey: "YOUR_USERKEY"
     # mode: default
 
-  # 2. 内置 Tailscale（无需安装独立 Tailscale App，专连你的 100.x.y.z 内网设备）
-  - name: "TS-Internal"
-    type: tailscale
-    hostname: "mbp2t-clash"
-    auth-key: "tskey-auth-YOUR_KEY"  # <--- 第 2 处必填：Tailscale 后台生成的 Reusable Auth Key
-    state-dir: "./ts-state-mbp2t"    # 如 clash.md 沙盒报目录权限错，直接注释掉此行即可
-    ephemeral: false
-    accept-routes: true
-    udp: true
-    # 注意：Mihomo 内核已知 Bug (MetaCubeX/mihomo#3142)：
-    # 给 type: tailscale 配 dialer-proxy 会触发 magicsock Rebind IPv4 failed (tried [0])，
-    # 导致 TS-Internal 无法启动。待 clash.md 升级包含该修复的 Mihomo 内核后，再取消下行注释：
-    # dialer-proxy: "DMIT-CN2"
-
-# --- 策略组（所有公网组均不含 DIRECT，杜绝任何误切直连泄漏）---
+# --- 策略组（所有公网组均不含 DIRECT，绝不静默直连泄漏）---
 proxy-groups:
   - name: "Proxy-Exit"
     type: select
     proxies:
       - "DMIT-CN2"
-
-  - name: "Tailscale-Net"
-    type: select
-    proxies:
-      - "TS-Internal"
-      - "REJECT"
 
   - name: "AdBlock"
     type: select
@@ -370,13 +356,12 @@ rules:
   - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
   - IP-CIDR6,::1/128,DIRECT,no-resolve
 
-  # 2. Tailscale 内网（MagicDNS + 100.64.0.0/10）
-  - DOMAIN-SUFFIX,ts.net,Tailscale-Net
-  - IP-CIDR,100.64.0.0/10,Tailscale-Net,no-resolve
-  - IP-CIDR6,fd7a:115c:a1e0::/48,Tailscale-Net,no-resolve
-  # 如需出门用家里 192.168.3.x 直接访问 Mac Studio/NAS（且已开 Subnet Router），可取消下行注释：
-  # 注意：深圳/香港酒店若恰好用华为路由器 192.168.3.x 会冲突，推荐直接用 100.x.y.z 访问家里设备
-  # - IP-CIDR,192.168.3.0/24,Tailscale-Net,no-resolve
+  # 2. 官方 Tailscale App 避让（交由系统 Tailscale 虚拟网卡处理，不与 clash.md 冲突）
+  # 注：开启 PF 铁闸 (ks-on) 时物理网卡被锁死，因此绝不会通过物理网卡泄漏；
+  # 当需要连家里 100.x.y.z 设备时，临时 ks-off 并打开官方 Tailscale App 即可秒连！
+  - DOMAIN-SUFFIX,ts.net,DIRECT
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - IP-CIDR6,fd7a:115c:a1e0::/48,DIRECT,no-resolve
 
   # 3. 物理局域网段（仅用于连本地 Wi-Fi 网关，no-resolve 不触发 DNS）
   - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
