@@ -1,20 +1,19 @@
 # =============================================================================
-# mbp2t — MacBook Pro 独享 · 移动办公零泄漏配置 (clash.md / Mihomo v1.19.33+)
+# mbp2t — MacBook Pro 独享 · 深圳/香港移动零泄漏配置 (clash.md / Mihomo)
 # =============================================================================
-# 设计目标：
-#   1. 单机加固：仅本机使用（allow-lan: false / 127.0.0.1），移除原 Surge Mac 网关
-#      的 0.0.0.0 暴露与全屋设备 SRC-IP 规则，在酒店/咖啡厅/机场公共 Wi-Fi 更安全。
-#   2. 严格防泄漏：所有公网流量（含国内网站）默认 100% 走美国 DMIT Snell v6 通道，
-#      所有远程 DNS 与规则集更新均强制走隧道，搭配 macOS PF 铁闸实现“要么断网、要么走美国”。
-#   3. 内置 Tailscale：直接通过 Mihomo 原生 type: tailscale 接入内网，不再运行独立
-#      Tailscale 客户端，彻底消除双 TUN 冲突；并通过 dialer-proxy 复用已放行的 VPS 隧道。
-#   4. 灾备扩展：预留 RackNerd / 甲骨文 OCI 节点模板与 Auto-Fallback 故障转移架构。
+# 使用方式（只需改 2 处，切勿把含真实密钥的文件推送到公开仓库）：
+#   1. 复制一份本地副本：cp mbp2t/clash.yaml mbp2t/clash.local.yaml
+#   2. 把下方 YOUR_SNELL_PSK 和 tskey-auth-YOUR_KEY 替换成你的真实密钥
+#   3. 将 mbp2t/clash.local.yaml 导入 clash.md 并开启连接 + Always On
 #
-# 使用前请先运行 ./mbp2t/render-config.sh 生成本地私有配置 mbp2t-clash.local.yaml，
-# 再导入 clash.md 客户端（切勿将含真实 IP/PSK/AuthKey 的文件提交到公开 Git 仓库）。
+# 安全设计：
+#   - 仅本机使用（allow-lan: false / 127.0.0.1），不向公共 Wi-Fi 暴露任何端口
+#   - 彻底关闭 IPv6，杜绝深圳/香港宽带与 5G 热点 IPv6 泄漏真实位置
+#   - 所有公网流量（含国内站点）、所有 DNS、所有规则集更新 100% 强制走 DMIT CN2
+#   - 内置 Tailscale (tsnet) 走 DMIT 隧道连内网，无需安装独立 Tailscale App
 # =============================================================================
 
-# --- 基础与单机加固设置 ---
+# --- 基础与单机加固 ---
 mixed-port: 7890
 allow-lan: false
 bind-address: 127.0.0.1
@@ -26,20 +25,19 @@ tcp-concurrent: true
 find-process-mode: strict
 global-client-fingerprint: chrome
 
-# 仅本机回环访问控制面板（安全加固：不暴露到 0.0.0.0）
+# 仅本机回环控制端口（不暴露给局域网）
 external-controller: 127.0.0.1:9090
-secret: "__API_SECRET__"
+secret: "CHANGE_ME_LOCAL_SECRET"
 
-# 记忆上次手动选择与 Fake-IP 缓存
 profile:
   store-selected: true
   store-fake-ip: true
 
-# 严格模式下关闭后台自动直连拉取 Geo 数据，避免触发 PF 拦截日志
+# 关闭后台直连拉取 Geo 数据，配合 PF 防火墙零拦截告警
 geodata-mode: true
 geo-auto-update: false
 
-# 域名嗅探（提升 TUN 模式下的域名分流准确度，防止纯 IP 连接绕过域名规则）
+# 域名嗅探（防止纯 IP 连接绕过域名规则）
 sniffer:
   enable: true
   force-dns-mapping: true
@@ -59,32 +57,28 @@ sniffer:
     - "+.local"
     - "+.orb.local"
 
-# --- TUN 虚拟网卡设置（clash.md / Apple NetworkExtension）---
+# --- TUN 虚拟网卡（clash.md / Apple NetworkExtension）---
 tun:
   enable: true
-  stack: mixed # 可选: mixed / system / gvisor / mips
+  stack: mixed
   auto-route: true
   auto-detect-interface: true
   strict-route: true
   dns-hijack:
     - any:53
     - tcp://any:53
-  # 仅排除本地私有网段（保证连酒店/咖啡厅路由器网关和局域网认证页正常）
-  # 重要：切勿把 100.64.0.0/10 放进这里！因为本机不跑独立 Tailscale App，
-  # 所有 100.64.0.0/10 流量必须进入 TUN，交由内置 type: tailscale 出站处理。
+  # 仅排除本地私有网段（用于连接酒店/咖啡厅路由器网关）
+  # 注意：100.64.0.0/10 绝对不能放进这里，必须进入 TUN 交给内置 Tailscale 处理
   route-exclude-address:
     - 192.168.0.0/16
     - 10.0.0.0/8
     - 172.16.0.0/12
     - 169.254.0.0/16
 
-# --- 零泄漏 DNS 设置 ---
-# 核心原理：
-#   - 远程 DoT/DoH 全部使用纯 IP 地址 + #Proxy-Exit 指定走美国隧道：
-#     1) 无需本地 DNS 引导解析（彻底规避 PF 铁闸锁死时的鸡生蛋死锁）
-#     2) 零明文 DNS 落地酒店/机场本地 Wi-Fi，杜绝 DNS 泄漏
-#   - 不把 +.ts.net 放入 fake-ip-filter，让 Mihomo 将 MagicDNS 域名直接交给
-#     type: tailscale (tsnet) 内部解析。
+# --- 零泄漏 DNS（100% 加密且强制经由美国 DMIT 隧道解析）---
+# 纯 IP 地址的 DoT/DoH + #Proxy-Exit：
+#   1) 无需本地 DNS 引导解析，在 PF 铁闸拦截所有本地 53 端口时照常工作
+#   2) 零明文 DNS 落地深圳/香港 Wi-Fi 路由器，DNS 出口也在美国
 dns:
   enable: true
   listen: 127.0.0.1:1053
@@ -99,11 +93,6 @@ dns:
     - tls://8.8.8.8:853#Proxy-Exit
     - https://1.1.1.1/dns-query#Proxy-Exit
     - https://8.8.8.8/dns-query#Proxy-Exit
-  nameserver-policy:
-    "+.local": system
-    "+.orb.local": system
-    "+.lan": system
-    "+.home.arpa": system
   fake-ip-filter:
     - "*.lan"
     - "*.local"
@@ -124,112 +113,45 @@ dns:
     - "localhost.ptlogin2.qq.com"
     - "localhost.sec.qq.com"
 
-# --- 代理节点 ---
+# --- 代理节点（仅 DMIT 一台主力服务器 + 内置 Tailscale）---
 proxies:
-  # 1. 主力美国高速通道（DMIT CN2 · Snell v6 · 公网直连，须加入 PF 白名单）
+  # 1. 唯一公网主力通道：美国 DMIT CN2（Snell v6）
   - name: "DMIT-CN2"
     type: snell
-    server: __DMIT_PUBLIC_IP__
-    port: __DMIT_SNELL_PORT__
-    psk: "__DMIT_SNELL_PSK__"
+    server: 154.17.24.233
+    port: 5134
+    psk: "YOUR_SNELL_PSK"       # <--- 第 1 处必填：替换成你的真实 Snell PSK
     version: 6
     udp: true
-    __DMIT_SNELL_USERKEY_LINE__
-    # mode: default # 如服务端配置了 Snell v6 特殊模式，按需改为 default / unshaped / unsafe-raw
-    # reuse: false
+    # 如服务端启用了 Snell v6 userkey 或特殊模式，取消注释填写：
+    # userkey: "YOUR_USERKEY"
+    # mode: default
 
-  # 2. 内置 Tailscale 出站（无需安装独立 Tailscale App，专用于访问内网设备）
-  # 通过 dialer-proxy 走 Auto-Fallback（DMIT 及未来备用 VPS），保证：
-  #   - 兼容 PF 单 IP 白名单铁闸（Tailscale 控制面/DERP 流量全部封在加密隧道里）
-  #   - 不会因为直接连公网 DERP 暴露真实本地位置
+  # 2. 内置 Tailscale（无需安装独立 Tailscale App，专连你的 100.x.y.z 内网设备）
+  # 控制面与 DERP 流量全部套在 DMIT-CN2 隧道内，完全不走物理网卡，零位置泄漏
   - name: "TS-Internal"
     type: tailscale
-    hostname: "__TAILSCALE_HOSTNAME__"
-    auth-key: "__TAILSCALE_AUTH_KEY__"
-    state-dir: "./ts-state-mbp2t" # 如 clash.md 沙盒提示路径权限问题，可注释此行使用默认沙盒目录
+    hostname: "mbp2t-clash"
+    auth-key: "tskey-auth-YOUR_KEY"  # <--- 第 2 处必填：Tailscale 后台生成的 Reusable Auth Key
+    state-dir: "./ts-state-mbp2t"    # 如 clash.md 沙盒报目录权限错，直接注释掉此行即可
     ephemeral: false
     accept-routes: true
     udp: true
-    dialer-proxy: "Auto-Fallback"
-    # 安全建议：不要把 exit-node 当作主力公网出口（用户态 tsnet 吞吐低于 Snell v6，且避开 exit-node 异常回退坑）。
-    # 如确需指定 Tailscale Exit Node，再取消注释：
-    # exit-node: "YOUR_EXIT_NODE_TS_IP"
-    # exit-node-allow-lan-access: true
+    dialer-proxy: "DMIT-CN2"
 
-  # 3. 暗网应急通道（对应原 Surge 的 DMIT_Tailscale）
-  # 注意：不要把此节点放入 Auto-Fallback（避免与 TS-Internal 的 dialer-proxy 形成循环）。
-  # 当未来添加了 RackNerd/OCI 进入 Auto-Fallback，或临时关闭 PF 并去掉 TS-Internal 的 dialer-proxy 时，
-  # 可在 Proxy-Exit 中手动切换此节点穿透回 DMIT。
-  - name: "DMIT-Tailscale"
-    type: snell
-    server: __DMIT_TAILSCALE_IP__
-    port: __DMIT_SNELL_PORT__
-    psk: "__DMIT_SNELL_PSK__"
-    version: 6
-    udp: true
-    dialer-proxy: "TS-Internal"
-
-  # ===========================================================================
-  # 🔮 未来扩展预留位：RackNerd 小 VPS & 甲骨文 OCI 免费服务器
-  # 添加方法：
-  #   1) 取消注释并填写你的节点信息（协议不限：snell / vless / trojan / hysteria2 / ss）
-  #   2) 把节点名加入下方 Proxy-Exit；若同为美国节点且希望自动灾备，再加入 Auto-Fallback
-  #   3) 把新 VPS 的公网 IP 加进 secrets.local.env 的 EXTRA_VPS_IPS（或 pf/vps_ips.local.txt）
-  #   4) 重新运行 ./mbp2t/render-config.sh 与 sudo ./mbp2t/pf/killswitch.sh reload
-  # ===========================================================================
-  # - name: "RackNerd-US"
-  #   type: snell
-  #   server: YOUR_RACKNERD_US_IP
-  #   port: 5134
-  #   psk: "YOUR_RACKNERD_PSK"
-  #   version: 6
-  #   udp: true
-  #
-  # - name: "OCI-Backup"
-  #   type: vless
-  #   server: YOUR_OCI_IP
-  #   port: 443
-  #   uuid: "YOUR_OCI_UUID"
-  #   network: tcp
-  #   tls: true
-  #   udp: true
-  #   servername: "example.com"
-  #   client-fingerprint: chrome
-
-# --- 策略组 ---
-# 安全设计：所有公网策略组均不包含 DIRECT，确保在任何情况下都不会静默直连泄漏！
-# 若在家中确需恢复本地直连，请执行 sudo ./mbp2t/pf/killswitch.sh off 后切 Direct 模式或关闭 clash.md。
+# --- 策略组（所有公网组均不含 DIRECT，杜绝任何误切直连泄漏）---
 proxy-groups:
-  # 主公网出口（默认走自动故障转移组，不含 DIRECT）
   - name: "Proxy-Exit"
     type: select
     proxies:
-      - "Auto-Fallback"
       - "DMIT-CN2"
-      - "DMIT-Tailscale"
-      # 未来启用备用 VPS 后取消注释：
-      # - "RackNerd-US"
-      # - "OCI-Backup"
 
-  # 自动故障转移组（仅放直连公网的美国 VPS，绝不放 DMIT-Tailscale 防止循环）
-  - name: "Auto-Fallback"
-    type: fallback
-    url: "http://cp.cloudflare.com/generate_204"
-    interval: 120
-    timeout: 3000
-    proxies:
-      - "DMIT-CN2"
-      # 未来如果 RackNerd 是美国节点，取消下行注释即可实现主力挂掉秒切备用：
-      # - "RackNerd-US"
-
-  # Tailscale 内网专属出口（若隧道异常直接 REJECT，绝不泄漏到公网）
   - name: "Tailscale-Net"
     type: select
     proxies:
       - "TS-Internal"
       - "REJECT"
 
-  # 广告拦截控制组（如偶发误杀可在 clash.md 面板里临时切 Proxy-Exit）
   - name: "AdBlock"
     type: select
     proxies:
@@ -237,93 +159,77 @@ proxy-groups:
       - "REJECT-DROP"
       - "Proxy-Exit"
 
-  # --- 以下为原 Surge 业务分组（默认全部指向 Proxy-Exit，方便日后按需单独切节点）---
   - name: "AI"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "Crypto"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "Google"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "YouTube"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "Netflix"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "Disney+"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "HBO"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "Spotify"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "TikTok"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "Telegram"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "X"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "Apple"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "Microsoft"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
   - name: "OneDrive"
     type: select
     proxies:
       - "Proxy-Exit"
-      - "DMIT-CN2"
 
-# --- 规则提供者（全部通过 Proxy-Exit 更新，PF 锁死状态下依然能正常拉取）---
-# 锚点复用公共字段（注意 proxy 指向 select 组 Proxy-Exit，避免指向 url-test/fallback 触发下载异常）
+# --- 规则提供者（全部强制经由 Proxy-Exit 拉取，PF 锁死状态下照常更新）---
 x-provider-skk-domain: &skk-domain
   type: http
   behavior: domain
@@ -346,7 +252,6 @@ x-provider-bm7-classical: &bm7-classical
   proxy: "Proxy-Exit"
 
 rule-providers:
-  # SukkaW (ruleset.skk.moe) — Mihomo 专用 /Clash/ 路径
   skk_reject_domainset:
     <<: *skk-domain
     url: "https://ruleset.skk.moe/Clash/domainset/reject.txt"
@@ -397,7 +302,6 @@ rule-providers:
     url: "https://ruleset.skk.moe/Clash/ip/telegram_asn.txt"
     path: "./ruleset/skk_telegram_asn.txt"
 
-  # blackmatrix7 — Clash YAML 格式
   bm7_bing:
     <<: *bm7-classical
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Bing/Bing.yaml"
@@ -453,9 +357,9 @@ rule-providers:
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/OneDrive/OneDrive.yaml"
     path: "./ruleset/bm7_onedrive.yaml"
 
-# --- 分流规则（严格遵循 domain/non_ip 在前、ip 在后，末尾全量走 Proxy-Exit）---
+# --- 分流规则（domain/non_ip 在前、ip 在后；其余公网流量 100% 兜底走 DMIT）---
 rules:
-  # 1. 本机回环与本地开发服务（永不离开本机，零外网泄漏）
+  # 1. 本机与本地开发服务（永不离开本机）
   - DOMAIN-SUFFIX,orb.local,DIRECT
   - DOMAIN-SUFFIX,local,DIRECT
   - DOMAIN-SUFFIX,lan,DIRECT
@@ -464,26 +368,24 @@ rules:
   - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
   - IP-CIDR6,::1/128,DIRECT,no-resolve
 
-  # 2. Tailscale 专属内网（MagicDNS + CGNAT 100.64.0.0/10）
+  # 2. Tailscale 内网（MagicDNS + 100.64.0.0/10）
   - DOMAIN-SUFFIX,ts.net,Tailscale-Net
   - IP-CIDR,100.64.0.0/10,Tailscale-Net,no-resolve
   - IP-CIDR6,fd7a:115c:a1e0::/48,Tailscale-Net,no-resolve
-  # 如果家中路由器通过 Tailscale Subnet Router 通告了 192.168.3.0/24 且你希望出门直接用内网 IP 访问家里的 Mac Studio/NAS，
-  # 可取消下行注释（注意：若外出恰好连上华为路由器默认的 192.168.3.x Wi-Fi，会产生网段冲突，推荐优先用 100.x.y.z 访问）：
+  # 如需出门用家里 192.168.3.x 直接访问 Mac Studio/NAS（且已开 Subnet Router），可取消下行注释：
+  # 注意：深圳/香港酒店若恰好用华为路由器 192.168.3.x 会冲突，推荐直接用 100.x.y.z 访问家里设备
   # - IP-CIDR,192.168.3.0/24,Tailscale-Net,no-resolve
 
-  # 3. 本地物理局域网段（酒店/咖啡厅网关与 Captive Portal，仅局域网直连，no-resolve 不触发 DNS）
+  # 3. 物理局域网段（仅用于连本地 Wi-Fi 网关，no-resolve 不触发 DNS）
   - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
   - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
   - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
   - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
 
-  # 4. QUIC 拦截优化（对应原 Surge block-quic 与 YouTube UDP 拦截，防止 UDP 降级卡顿）
+  # 4. 拦截 YouTube QUIC（避免 UDP 降级卡顿）
   - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,googlevideo.com)),REJECT-DROP
-  # 如希望全局屏蔽 HTTP/3 QUIC（等同 Surge block-quic = all-proxy），可取消下行注释：
-  # - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP
 
-  # 5. 广告拦截与隐私保护（domainset & non_ip 优先）
+  # 5. 广告拦截与隐私保护
   - RULE-SET,skk_reject_domainset,AdBlock
   - RULE-SET,skk_reject_drop_non_ip,REJECT-DROP
   - RULE-SET,skk_reject_non_ip,AdBlock
@@ -492,7 +394,7 @@ rules:
   - DOMAIN-KEYWORD,96110,REJECT
   - DOMAIN-SUFFIX,gjfzpt.cn,REJECT
 
-  # 6. AI 服务（高优先级，保留你原 Surge 的个人定制域名）
+  # 6. AI 服务（保留原 Surge 个人规则）
   - DOMAIN-SUFFIX,brew.sh,AI
   - DOMAIN-SUFFIX,lmstudio.ai,AI
   - DOMAIN-KEYWORD,diabrowser.engineering,AI
@@ -504,7 +406,7 @@ rules:
   - RULE-SET,skk_ai_non_ip,AI
   - RULE-SET,bm7_bing,AI
 
-  # 7. Crypto 与个人定制域名（迁移自原 Surge）
+  # 7. Crypto 与个人定制域名
   - DOMAIN,liquidityscan.io,Crypto
   - DOMAIN-SUFFIX,tradingview.com,Crypto
   - DOMAIN-SUFFIX,omarchy.org,DMIT-CN2
@@ -516,7 +418,7 @@ rules:
   - DOMAIN,api.amplitude.com,Proxy-Exit
   - DOMAIN-SUFFIX,torrentmac.net,Proxy-Exit
 
-  # 8. 常用国际与生态服务分组（均默认归口 Proxy-Exit，外出零泄漏）
+  # 8. 常用服务分组（默认全部归口 Proxy-Exit）
   - RULE-SET,skk_apple_cdn,Apple
   - RULE-SET,bm7_apple,Apple
   - RULE-SET,bm7_youtube,YouTube
@@ -531,10 +433,10 @@ rules:
   - RULE-SET,bm7_onedrive,OneDrive
   - RULE-SET,skk_microsoft_non_ip,Microsoft
 
-  # 9. IP / ASN 类规则（必须位于所有 domain/non_ip 规则之后，避免提前触发 DNS 解析）
+  # 9. IP / ASN 类规则（必须在所有域名规则之后）
   - RULE-SET,skk_reject_ip,REJECT-DROP,no-resolve
   - RULE-SET,skk_telegram_ip,Telegram,no-resolve
   - RULE-SET,skk_telegram_asn,Telegram,no-resolve
 
-  # 10. 最终铁闸兜底：所有未命中公网流量（含国内站点）100% 强制走美国出口
+  # 10. 最终兜底：所有未命中公网流量（含国内站点）100% 强制走美国 DMIT
   - MATCH,Proxy-Exit
