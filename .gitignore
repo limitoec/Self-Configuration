@@ -1,0 +1,13 @@
+# macOS system files
+.DS_Store
+._*
+
+# Local private configs, secrets, and generated files (NEVER commit to public repo!)
+*.local.env
+*.local.yaml
+*.local.yml
+*.local.conf
+*.local.txt
+mbp2t/ts-state*
+mbp2t/providers/
+mbp2t/ruleset/
