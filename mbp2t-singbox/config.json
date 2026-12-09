@@ -1,0 +1,281 @@
+{
+  "$schema": "https://sing-box.sagernet.org/schema.json",
+  "log": {
+    "level": "warn",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "tls",
+        "tag": "remote-cf",
+        "detour": "proxy",
+        "server": "1.1.1.1",
+        "server_port": 853,
+        "tls": {
+          "enabled": true,
+          "server_name": "cloudflare-dns.com"
+        }
+      },
+      {
+        "type": "tls",
+        "tag": "remote-google",
+        "detour": "proxy",
+        "server": "8.8.8.8",
+        "server_port": 853,
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.google"
+        }
+      },
+      {
+        "type": "tailscale",
+        "tag": "ts-dns",
+        "endpoint": "ts-ep",
+        "accept_default_resolvers": false,
+        "accept_search_domain": true
+      },
+      {
+        "type": "local",
+        "tag": "local"
+      }
+    ],
+    "rules": [
+      {
+        "preferred_by": "ts-dns",
+        "server": "ts-dns"
+      },
+      {
+        "domain_suffix": [
+          ".ts.net"
+        ],
+        "server": "ts-dns"
+      },
+      {
+        "domain": [
+          "localhost"
+        ],
+        "domain_suffix": [
+          ".local",
+          ".lan",
+          ".localdomain",
+          ".home.arpa",
+          ".orb.local"
+        ],
+        "server": "local"
+      },
+      {
+        "domain": [
+          "prpr.96110.cn.com"
+        ],
+        "server": "remote-cf"
+      },
+      {
+        "domain": [
+          "app-site-association.cdn-apple.com"
+        ],
+        "domain_keyword": [
+          "96110"
+        ],
+        "domain_suffix": [
+          "gjfzpt.cn"
+        ],
+        "action": "predefined",
+        "rcode": "NXDOMAIN"
+      },
+      {
+        "rule_set": [
+          "geosite-ad"
+        ],
+        "action": "predefined",
+        "rcode": "NXDOMAIN"
+      },
+      {
+        "query_type": [
+          "AAAA",
+          "HTTPS",
+          "SVCB"
+        ],
+        "action": "predefined",
+        "rcode": "NOERROR"
+      }
+    ],
+    "final": "remote-cf",
+    "strategy": "ipv4_only",
+    "reverse_mapping": true
+  },
+  "http_clients": [
+    {
+      "tag": "rule-set-download",
+      "version": 2,
+      "detour": "proxy"
+    }
+  ],
+  "endpoints": [
+    {
+      "type": "tailscale",
+      "tag": "ts-ep",
+      "state_directory": "tailscale-mbp2t",
+      "hostname": "mbp2t-sb",
+      "auth_key": "tskey-auth-YOUR_KEY",
+      "ephemeral": false,
+      "accept_routes": true
+    }
+  ],
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "address": [
+        "172.19.0.1/30",
+        "fdfe:dcba:9876::1/126"
+      ],
+      "auto_route": true,
+      "strict_route": true,
+      "stack": "mixed",
+      "route_exclude_address": [
+        "192.168.0.0/16",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "169.254.0.0/16"
+      ]
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": [
+        "DMIT-CN2"
+      ],
+      "default": "DMIT-CN2"
+    },
+    {
+      "type": "snell",
+      "tag": "DMIT-CN2",
+      "server": "154.17.24.233",
+      "server_port": 5134,
+      "version": 6,
+      "psk": "YOUR_SNELL_PSK",
+      "mode": "default"
+    },
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "protocol": "dns"
+          },
+          {
+            "port": 53
+          }
+        ],
+        "action": "hijack-dns"
+      },
+      {
+        "preferred_by": "ts-ep",
+        "outbound": "ts-ep"
+      },
+      {
+        "ip_cidr": [
+          "100.64.0.0/10",
+          "fd7a:115c:a1e0::/48"
+        ],
+        "outbound": "ts-ep"
+      },
+      {
+        "domain_suffix": [
+          ".ts.net"
+        ],
+        "outbound": "ts-ep"
+      },
+      {
+        "domain": [
+          "localhost"
+        ],
+        "domain_suffix": [
+          ".local",
+          ".lan",
+          ".localdomain",
+          ".home.arpa",
+          ".orb.local"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "port": [
+          11434
+        ],
+        "outbound": "direct"
+      },
+      {
+        "ip_is_private": true,
+        "outbound": "direct"
+      },
+      {
+        "ip_version": 6,
+        "action": "reject"
+      },
+      {
+        "network": "udp",
+        "domain_suffix": [
+          "googlevideo.com"
+        ],
+        "action": "reject",
+        "no_drop": true
+      },
+      {
+        "domain": [
+          "prpr.96110.cn.com"
+        ],
+        "outbound": "proxy"
+      },
+      {
+        "domain": [
+          "app-site-association.cdn-apple.com"
+        ],
+        "domain_keyword": [
+          "96110"
+        ],
+        "domain_suffix": [
+          "gjfzpt.cn"
+        ],
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "geosite-ad"
+        ],
+        "action": "reject"
+      }
+    ],
+    "rule_set": [
+      {
+        "type": "remote",
+        "tag": "geosite-ad",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs",
+        "update_interval": "24h0m0s"
+      }
+    ],
+    "final": "proxy",
+    "auto_detect_interface": true,
+    "default_domain_resolver": "remote-cf",
+    "default_http_client": "rule-set-download"
+  },
+  "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "path": "cache.db"
+    }
+  }
+}

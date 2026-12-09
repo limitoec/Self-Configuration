@@ -34,7 +34,8 @@
 Self-Configuration/
 ├── Clash.yaml      # Clash / Clash Meta configuration
 ├── Surge.conf      # Surge configuration
-├── mbp2t/          # MacBook Pro dedicated clash.md + built-in Tailscale + macOS PF strict kill switch (see mbp2t/README.md)
+├── mbp2t/          # MacBook Pro dedicated clash.md + official Tailscale + macOS PF strict kill switch (see mbp2t/README.md)
+├── mbp2t-singbox/  # MacBook Pro dedicated sing-box v1.14.8 (built-in Tailscale) + macOS PF strict kill switch (see mbp2t-singbox/README.md)
 ├── README.md       # English documentation
 └── README_CN.md    # 中文文档
 ```

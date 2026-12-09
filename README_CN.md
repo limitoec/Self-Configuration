@@ -34,7 +34,8 @@
 Self-Configuration/
 ├── Clash.yaml      # Clash / Clash Meta 配置文件
 ├── Surge.conf      # Surge 配置文件
-├── mbp2t/          # MacBook Pro 独享 · clash.md + 内置 Tailscale + macOS PF 零泄漏方案（详见 mbp2t/README.md）
+├── mbp2t/          # MacBook Pro 独享 · clash.md + 官方 Tailscale + macOS PF 零泄漏方案（详见 mbp2t/README.md）
+├── mbp2t-singbox/  # MacBook Pro 独享 · sing-box v1.14.8（内置 Tailscale）+ macOS PF 零泄漏方案（详见 mbp2t-singbox/README.md）
 ├── README.md       # 英文文档
 └── README_CN.md    # 中文文档
 ```

@@ -8,6 +8,9 @@
 *.local.yml
 *.local.conf
 *.local.txt
+*.local.json
 mbp2t/ts-state*
 mbp2t/providers/
 mbp2t/ruleset/
+mbp2t-singbox/tailscale-*
+mbp2t-singbox/cache.db
