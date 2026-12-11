@@ -102,6 +102,7 @@
     ],
     "final": "remote-cf",
     "strategy": "ipv4_only",
+    "optimistic": true,
     "reverse_mapping": true
   },
   "http_clients": [
@@ -146,9 +147,56 @@
       "type": "selector",
       "tag": "proxy",
       "outbounds": [
+        "DMIT-REALITY",
+        "DMIT-Snell-STLS",
         "DMIT-CN2"
       ],
-      "default": "DMIT-CN2"
+      "default": "DMIT-REALITY"
+    },
+    {
+      "type": "vless",
+      "tag": "DMIT-REALITY",
+      "server": "154.17.24.233",
+      "server_port": 443,
+      "uuid": "YOUR_DMIT_VLESS_UUID",
+      "flow": "xtls-rprx-vision",
+      "tls": {
+        "enabled": true,
+        "server_name": "www.usc.edu",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
+        "reality": {
+          "enabled": true,
+          "public_key": "YOUR_DMIT_REALITY_PUBKEY",
+          "short_id": "YOUR_DMIT_REALITY_SHORTID"
+        }
+      }
+    },
+    {
+      "type": "snell",
+      "tag": "DMIT-Snell-STLS",
+      "version": 6,
+      "psk": "YOUR_SNELL_PSK",
+      "mode": "default",
+      "detour": "DMIT-STLS-Transport"
+    },
+    {
+      "type": "shadowtls",
+      "tag": "DMIT-STLS-Transport",
+      "server": "154.17.24.233",
+      "server_port": 8443,
+      "version": 3,
+      "password": "YOUR_DMIT_SHADOWTLS_PASSWORD",
+      "tls": {
+        "enabled": true,
+        "server_name": "www.usc.edu",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      }
     },
     {
       "type": "snell",
@@ -276,6 +324,10 @@
     "cache_file": {
       "enabled": true,
       "path": "cache.db"
+    },
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "secret": "YOUR_CLASH_API_SECRET"
     }
   }
 }

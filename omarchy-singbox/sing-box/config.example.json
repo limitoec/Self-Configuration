@@ -1,0 +1,290 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "tag": "dns-remote",
+        "type": "https",
+        "server": "1.1.1.1",
+        "server_port": 443,
+        "path": "/dns-query",
+        "detour": "proxy"
+      },
+      {
+        "tag": "dns-cn",
+        "type": "https",
+        "server": "223.5.5.5",
+        "server_port": 443,
+        "path": "/dns-query"
+      },
+      {
+        "tag": "dns-tailscale",
+        "type": "udp",
+        "server": "100.100.100.100",
+        "server_port": 53
+      },
+      {
+        "tag": "dns-lan",
+        "type": "udp",
+        "server": "192.168.3.1",
+        "server_port": 53
+      }
+    ],
+    "rules": [
+      {
+        "domain_suffix": [
+          "ts.net"
+        ],
+        "server": "dns-tailscale"
+      },
+      {
+        "domain_suffix": [
+          "lan",
+          "local"
+        ],
+        "server": "dns-lan"
+      },
+      {
+        "rule_set": [
+          "geosite-google",
+          "geosite-google-gemini",
+          "geosite-google-deepmind",
+          "geosite-openai",
+          "geosite-anthropic"
+        ],
+        "server": "dns-remote"
+      },
+      {
+        "rule_set": "geosite-cn",
+        "server": "dns-cn"
+      }
+    ],
+    "final": "dns-remote",
+    "strategy": "ipv4_only",
+    "optimistic": true
+  },
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "interface_name": "sb-tun0",
+      "address": [
+        "172.19.0.1/30"
+      ],
+      "mtu": 1400,
+      "auto_route": true,
+      "auto_redirect": true,
+      "strict_route": false,
+      "route_exclude_address": [
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.17.0.0/16",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "fc00::/7"
+      ]
+    },
+    {
+      "type": "mixed",
+      "tag": "mixed-in",
+      "listen": "127.0.0.1",
+      "listen_port": 7890
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": [
+        "dmit-reality",
+        "dmit-snell-stls",
+        "dmit-snell",
+        "rack2-snell",
+        "direct"
+      ],
+      "default": "dmit-reality"
+    },
+    {
+      "type": "vless",
+      "tag": "dmit-reality",
+      "server": "YOUR_DMIT_IP",
+      "server_port": 443,
+      "uuid": "YOUR_DMIT_VLESS_UUID",
+      "flow": "xtls-rprx-vision",
+      "tls": {
+        "enabled": true,
+        "server_name": "www.usc.edu",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
+        "reality": {
+          "enabled": true,
+          "public_key": "YOUR_DMIT_REALITY_PUBKEY",
+          "short_id": "YOUR_DMIT_REALITY_SHORTID"
+        }
+      }
+    },
+    {
+      "type": "snell",
+      "tag": "dmit-snell-stls",
+      "version": 6,
+      "psk": "YOUR_DMIT_SNELL_V6_PSK",
+      "mode": "default",
+      "detour": "dmit-stls-transport"
+    },
+    {
+      "type": "shadowtls",
+      "tag": "dmit-stls-transport",
+      "server": "YOUR_DMIT_IP",
+      "server_port": 8443,
+      "version": 3,
+      "password": "YOUR_DMIT_SHADOWTLS_PASSWORD",
+      "tls": {
+        "enabled": true,
+        "server_name": "www.usc.edu",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      }
+    },
+    {
+      "type": "snell",
+      "tag": "dmit-snell",
+      "server": "YOUR_DMIT_IP",
+      "server_port": 12345,
+      "version": 6,
+      "psk": "YOUR_DMIT_SNELL_V6_PSK",
+      "reuse": false,
+      "mode": "default"
+    },
+    {
+      "type": "snell",
+      "tag": "rack2-snell",
+      "server": "YOUR_RACK2_IP",
+      "server_port": 12345,
+      "version": 6,
+      "psk": "YOUR_RACK2_SNELL_V6_PSK",
+      "mode": "default"
+    },
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": "dns-cn",
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "process_name": [
+          "tailscaled"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "ip_is_private": true,
+        "outbound": "direct"
+      },
+      {
+        "ip_cidr": [
+          "100.64.0.0/10",
+          "fd7a:115c:a1e0::/48"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "domain_suffix": [
+          "ts.net",
+          "lan",
+          "local"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "rule_set": [
+          "geosite-google",
+          "geosite-google-gemini",
+          "geosite-google-deepmind",
+          "geosite-openai",
+          "geosite-anthropic"
+        ],
+        "outbound": "dmit-reality"
+      },
+      {
+        "rule_set": [
+          "geosite-cn",
+          "geoip-cn"
+        ],
+        "outbound": "direct"
+      }
+    ],
+    "rule_set": [
+      {
+        "tag": "geosite-google",
+        "type": "local",
+        "format": "binary",
+        "path": "/usr/share/sing-box/rule-set/geosite-google.srs"
+      },
+      {
+        "tag": "geosite-google-gemini",
+        "type": "local",
+        "format": "binary",
+        "path": "/usr/share/sing-box/rule-set/geosite-google-gemini.srs"
+      },
+      {
+        "tag": "geosite-google-deepmind",
+        "type": "local",
+        "format": "binary",
+        "path": "/usr/share/sing-box/rule-set/geosite-google-deepmind.srs"
+      },
+      {
+        "tag": "geosite-openai",
+        "type": "local",
+        "format": "binary",
+        "path": "/usr/share/sing-box/rule-set/geosite-openai.srs"
+      },
+      {
+        "tag": "geosite-anthropic",
+        "type": "local",
+        "format": "binary",
+        "path": "/usr/share/sing-box/rule-set/geosite-anthropic.srs"
+      },
+      {
+        "tag": "geosite-cn",
+        "type": "local",
+        "format": "binary",
+        "path": "/usr/share/sing-box/rule-set/geosite-cn.srs"
+      },
+      {
+        "tag": "geoip-cn",
+        "type": "local",
+        "format": "binary",
+        "path": "/usr/share/sing-box/rule-set/geoip-cn.srs"
+      }
+    ],
+    "final": "proxy"
+  },
+  "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "path": "/var/lib/sing-box/cache.db"
+    },
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "external_ui": "/var/lib/sing-box/ui",
+      "secret": ""
+    }
+  }
+}

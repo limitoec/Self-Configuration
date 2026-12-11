@@ -32,12 +32,13 @@
 
 ```
 Self-Configuration/
-├── Clash.yaml      # Clash / Clash Meta 配置文件
-├── Surge.conf      # Surge 配置文件
-├── mbp2t/          # MacBook Pro 独享 · clash.md + 官方 Tailscale + macOS PF 零泄漏方案（详见 mbp2t/README.md）
-├── mbp2t-singbox/  # MacBook Pro 独享 · sing-box v1.14.8（内置 Tailscale）+ macOS PF 零泄漏方案（详见 mbp2t-singbox/README.md）
-├── README.md       # 英文文档
-└── README_CN.md    # 中文文档
+├── Clash.yaml        # Clash / Clash Meta 配置文件
+├── Surge.conf        # Surge 配置文件
+├── mbp2t/            # MacBook Pro · clash.md + 官方 Tailscale + macOS PF 零泄漏方案（详见 mbp2t/README.md）
+├── mbp2t-singbox/    # MacBook Pro（无 Surge）· sing-box v1.14（443 VLESS+REALITY / 8443 Shadow-TLS v3 + 内置 Tailscale + PF 铁闸，详见 mbp2t-singbox/README.md）
+├── omarchy-singbox/  # Omarchy Linux（dellpromax / xiaoxin）· 原生 sing-box v1.14 + 外部 Tailscale 共存 + 本地 Zashboard 面板（详见 omarchy-singbox/README.md）
+├── README.md         # 英文文档
+└── README_CN.md      # 中文文档
 ```
 
 ---

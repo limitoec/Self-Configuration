@@ -14,3 +14,6 @@ mbp2t/providers/
 mbp2t/ruleset/
 mbp2t-singbox/tailscale-*
 mbp2t-singbox/cache.db
+omarchy-singbox/sing-box/config.json
+sing-box/config.json
+*.bak
